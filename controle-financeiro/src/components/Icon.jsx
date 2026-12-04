@@ -13,6 +13,9 @@ const caminhos = {
   saida: 'M12 5v14M19 12l-7 7-7-7',
   saldo: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
   busca: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
+  banco: 'M3 21h18M4 10h16M5 10v8M9.5 10v8M14.5 10v8M19 10v8M12 3l9 5H3l9-5z',
+  microfone: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3',
+  arquivo: 'M21 8v13H3V8M1 3h22v5H1zM10 12h4',
 }
 
 export default function Icon({ nome, tamanho = 18 }) {

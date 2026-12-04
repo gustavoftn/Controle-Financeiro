@@ -33,3 +33,11 @@ export function deslocarMes(mes, delta) {
 }
 
 export const mesAtual = () => hojeISO().slice(0, 7)
+
+/** Converte o que o usuário digitou em número: "1.250,90", "120,5", "12.50", "3000". */
+export function lerValor(texto) {
+  const t = String(texto).trim().replace(/^r\$\s*/i, '').replace(/\s/g, '')
+  if (t.includes(',')) return Number(t.replace(/\./g, '').replace(',', '.'))
+  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''))
+  return Number(t)
+}
