@@ -1,16 +1,56 @@
-# React + Vite
+# Controladoria Financeira
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Plataforma de controle financeiro pessoal com **React + Vite**, **Supabase** (autenticação + banco Postgres) e estado global via **Context API**.
 
-Currently, two official plugins are available:
+## Funcionalidades
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Login e cadastro** por e-mail e senha (Supabase Auth).
+- **Controle por usuário**: cada pessoa vê e altera apenas os próprios dados, garantido no banco por *Row Level Security* (RLS).
+- **Lançamentos de entradas e saídas** com descrição, valor, data, categoria e observação: criar, editar e excluir.
+- **Painel** com entradas, saídas e saldo do mês, gráfico de evolução dos últimos 6 meses e gastos por categoria.
+- **Filtros** por tipo, categoria e busca por texto; navegação entre meses.
+- **Categorias personalizáveis** (nome e cor). Categorias padrão são criadas no primeiro acesso.
+- Layout responsivo (desktop e celular).
 
-## React Compiler
+## Estrutura
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```
+src/
+  lib/supabase.js            cliente Supabase
+  lib/format.js              moeda, datas e meses
+  contexts/AuthContext.jsx   sessão do usuário (entrar, cadastrar, sair)
+  contexts/FinanceContext.jsx estado financeiro (useReducer) + persistência no Supabase
+  components/                Layout, formulário de lançamento, gráficos, tabela…
+  pages/                     Login, Painel, Lançamentos, Categorias
+supabase/migrations/         SQL das tabelas e políticas RLS
+```
 
-## Expanding the ESLint configuration
+## Como rodar
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+1. Instale as dependências:
+   ```bash
+   npm install
+   ```
+2. Crie o arquivo de ambiente (já aponta para o projeto Supabase configurado):
+   ```bash
+   cp .env.example .env.local
+   ```
+3. Inicie:
+   ```bash
+   npm run dev
+   ```
+
+### Usando outro projeto Supabase
+
+Execute o SQL de `supabase/migrations/` no *SQL Editor* do seu projeto e troque `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` em `.env.local` (Project Settings → API).
+
+> A chave *publishable* é pública por design; quem protege os dados são as políticas RLS.
+
+## Banco de dados
+
+| Tabela       | Campos principais                                                    |
+|--------------|----------------------------------------------------------------------|
+| `categorias` | `id`, `user_id`, `nome`, `tipo` (`entrada`/`saida`), `cor`           |
+| `transacoes` | `id`, `user_id`, `descricao`, `valor`, `tipo`, `categoria_id`, `data`, `observacao` |
+
+`user_id` é preenchido automaticamente com `auth.uid()`; as políticas RLS restringem leitura e escrita ao dono do registro e impedem usar categorias de outro usuário.
