@@ -31,7 +31,7 @@ supabase/migrations/         SQL das tabelas e políticas RLS
    ```bash
    npm install
    ```
-2. Crie o arquivo de ambiente (já aponta para o projeto Supabase configurado):
+2. Crie o arquivo de ambiente (já aponta para o projeto Supabase `controle-financeiro`):
    ```bash
    cp .env.example .env.local
    ```
