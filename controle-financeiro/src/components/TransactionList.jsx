@@ -5,7 +5,8 @@ import Icon from './Icon'
 import TransactionForm from './TransactionForm'
 
 export default function TransactionList({ transacoes, compacto = false }) {
-  const { categoriaPorId, removerTransacao, carregando } = useFinance()
+  const { categoriaPorId, contaPorId, contaFiltro, contas, removerTransacao, carregando } = useFinance()
+  const mostrarConta = contaFiltro === 'todas' && contas.length > 1
   const [editando, setEditando] = useState(null)
 
   async function remover(t) {
@@ -29,6 +30,7 @@ export default function TransactionList({ transacoes, compacto = false }) {
               <th>Data</th>
               <th>Descrição</th>
               <th>Categoria</th>
+              {mostrarConta && <th>Conta</th>}
               <th className="dir">Valor</th>
               {!compacto && <th className="dir">Ações</th>}
             </tr>
@@ -47,6 +49,7 @@ export default function TransactionList({ transacoes, compacto = false }) {
                     {cat ? <span className="chip"><i style={{ background: cat.cor }} />{cat.nome}</span>
                       : <span className="muted">—</span>}
                   </td>
+                  {mostrarConta && <td className="muted conta-col">{contaPorId[t.conta_id]?.nome ?? '—'}</td>}
                   <td className={`dir num valor-${t.tipo}`}>
                     {t.tipo === 'saida' ? '− ' : '+ '}{formatarMoeda(t.valor)}
                   </td>

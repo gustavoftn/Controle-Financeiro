@@ -22,10 +22,15 @@ const CATEGORIAS_PADRAO = [
   { nome: 'Outras despesas', tipo: 'saida', cor: '#64748b' },
 ]
 
+const CONTA_PADRAO = { nome: 'Conta principal', tipo: 'corrente', cor: '#2453d6' }
+
 const estadoInicial = {
   mes: mesAtual(),
+  contaFiltro: 'todas', // 'todas' ou id de uma conta
   transacoes: [], // últimos MESES_HISTORICO meses até `mes`
   categorias: [],
+  contas: [],
+  saldos: {}, // conta_id -> saldo atual (todo o histórico)
   carregando: true,
   erro: null,
 }
@@ -34,16 +39,41 @@ function ordenar(lista) {
   return [...lista].sort((a, b) => b.data.localeCompare(a.data) || b.created_at.localeCompare(a.created_at))
 }
 
+const ordenarContas = (lista) =>
+  [...lista].sort((a, b) => a.arquivada - b.arquivada || a.created_at.localeCompare(b.created_at))
+
 function reducer(state, action) {
   switch (action.type) {
     case 'CARREGANDO':
       return { ...state, carregando: true, erro: null }
     case 'CARREGADO':
-      return { ...state, carregando: false, transacoes: ordenar(action.transacoes), categorias: action.categorias }
+      return {
+        ...state,
+        carregando: false,
+        transacoes: ordenar(action.transacoes),
+        categorias: action.categorias,
+        contas: action.contas,
+        saldos: action.saldos,
+        contaFiltro: action.contas.some((c) => c.id === state.contaFiltro) ? state.contaFiltro : 'todas',
+      }
     case 'ERRO':
       return { ...state, carregando: false, erro: action.erro }
     case 'DEFINIR_MES':
       return { ...state, mes: action.mes }
+    case 'DEFINIR_CONTA_FILTRO':
+      return { ...state, contaFiltro: action.contaFiltro }
+    case 'SALDOS':
+      return { ...state, saldos: action.saldos }
+    case 'CONTA_SALVA': {
+      const outras = state.contas.filter((c) => c.id !== action.conta.id)
+      return { ...state, contas: ordenarContas([...outras, action.conta]) }
+    }
+    case 'CONTA_REMOVIDA':
+      return {
+        ...state,
+        contas: state.contas.filter((c) => c.id !== action.id),
+        contaFiltro: state.contaFiltro === action.id ? 'todas' : state.contaFiltro,
+      }
     case 'TRANSACAO_SALVA': {
       const outras = state.transacoes.filter((t) => t.id !== action.transacao.id)
       return { ...state, transacoes: ordenar([...outras, action.transacao]) }
@@ -61,14 +91,22 @@ function reducer(state, action) {
         transacoes: state.transacoes.map((t) => (t.categoria_id === action.id ? { ...t, categoria_id: null } : t)),
       }
     case 'RESET':
-      return { ...estadoInicial, mes: state.mes }
+      return { ...estadoInicial, mes: state.mes, contaFiltro: 'todas' }
     default:
       return state
   }
 }
 
-const CAMPOS_TRANSACAO = 'id, descricao, valor, tipo, categoria_id, data, observacao, created_at'
+const CAMPOS_TRANSACAO = 'id, descricao, valor, tipo, categoria_id, conta_id, data, observacao, created_at'
+const CAMPOS_CONTA = 'id, nome, tipo, saldo_inicial, cor, arquivada, created_at'
 const normalizar = (t) => ({ ...t, valor: Number(t.valor) })
+const normalizarConta = (c) => ({ ...c, saldo_inicial: Number(c.saldo_inicial) })
+
+async function buscarSaldos() {
+  const { data, error } = await supabase.from('saldos_contas').select('conta_id, saldo_atual')
+  if (error) throw new Error(error.message)
+  return Object.fromEntries(data.map((s) => [s.conta_id, Number(s.saldo_atual)]))
+}
 
 export function FinanceProvider({ children }) {
   const { user } = useAuth()
@@ -94,6 +132,21 @@ export function FinanceProvider({ children }) {
       categorias = data.sort((a, b) => a.nome.localeCompare(b.nome))
     }
 
+    let { data: contas, error: erroContas } = await supabase.from('contas').select(CAMPOS_CONTA)
+    if (erroContas) return dispatch({ type: 'ERRO', erro: erroContas.message })
+    if (contas.length === 0) {
+      const { data, error } = await supabase.from('contas').insert(CONTA_PADRAO).select(CAMPOS_CONTA)
+      if (error) return dispatch({ type: 'ERRO', erro: error.message })
+      contas = data
+    }
+
+    let saldos
+    try {
+      saldos = await buscarSaldos()
+    } catch (err) {
+      return dispatch({ type: 'ERRO', erro: err.message })
+    }
+
     const { data: transacoes, error } = await supabase
       .from('transacoes')
       .select(CAMPOS_TRANSACAO)
@@ -101,13 +154,27 @@ export function FinanceProvider({ children }) {
       .lte('data', fim)
     if (error) return dispatch({ type: 'ERRO', erro: error.message })
 
-    dispatch({ type: 'CARREGADO', transacoes: transacoes.map(normalizar), categorias })
+    dispatch({
+      type: 'CARREGADO',
+      transacoes: transacoes.map(normalizar),
+      categorias,
+      contas: ordenarContas(contas.map(normalizarConta)),
+      saldos,
+    })
   }, [user, mes])
 
   useEffect(() => {
     if (user) carregar()
     else dispatch({ type: 'RESET' })
   }, [user, carregar])
+
+  const atualizarSaldos = useCallback(async () => {
+    try {
+      dispatch({ type: 'SALDOS', saldos: await buscarSaldos() })
+    } catch {
+      // saldo é recalculado no próximo carregamento
+    }
+  }, [])
 
   const salvarTransacao = useCallback(async ({ id, ...dados }) => {
     const query = id
@@ -116,13 +183,39 @@ export function FinanceProvider({ children }) {
     const { data, error } = await query.select(CAMPOS_TRANSACAO).single()
     if (error) throw new Error(error.message)
     dispatch({ type: 'TRANSACAO_SALVA', transacao: normalizar(data) })
+    atualizarSaldos()
     return data
-  }, [])
+  }, [atualizarSaldos])
 
   const removerTransacao = useCallback(async (id) => {
     const { error } = await supabase.from('transacoes').delete().eq('id', id)
     if (error) throw new Error(error.message)
     dispatch({ type: 'TRANSACAO_REMOVIDA', id })
+    atualizarSaldos()
+  }, [atualizarSaldos])
+
+  const salvarConta = useCallback(async ({ id, ...dados }) => {
+    const query = id
+      ? supabase.from('contas').update(dados).eq('id', id)
+      : supabase.from('contas').insert(dados)
+    const { data, error } = await query.select(CAMPOS_CONTA).single()
+    if (error) {
+      if (error.code === '23505') throw new Error('Já existe uma conta com esse nome.')
+      throw new Error(error.message)
+    }
+    dispatch({ type: 'CONTA_SALVA', conta: normalizarConta(data) })
+    atualizarSaldos()
+  }, [atualizarSaldos])
+
+  const removerConta = useCallback(async (id) => {
+    const { error } = await supabase.from('contas').delete().eq('id', id)
+    if (error) {
+      if (error.code === '23503') {
+        throw new Error('Esta conta tem lançamentos e não pode ser excluída. Você pode arquivá-la.')
+      }
+      throw new Error(error.message)
+    }
+    dispatch({ type: 'CONTA_REMOVIDA', id })
   }, [])
 
   const salvarCategoria = useCallback(async ({ id, ...dados }) => {
@@ -144,17 +237,30 @@ export function FinanceProvider({ children }) {
   }, [])
 
   const definirMes = useCallback((novoMes) => dispatch({ type: 'DEFINIR_MES', mes: novoMes }), [])
+  const definirContaFiltro = useCallback(
+    (contaFiltro) => dispatch({ type: 'DEFINIR_CONTA_FILTRO', contaFiltro }),
+    [],
+  )
 
   // Dados derivados
+  const { contaFiltro } = state
   const derivados = useMemo(() => {
-    const doMes = state.transacoes.filter((t) => t.data.startsWith(mes))
+    const daConta = contaFiltro === 'todas'
+      ? state.transacoes
+      : state.transacoes.filter((t) => t.conta_id === contaFiltro)
+    const doMes = daConta.filter((t) => t.data.startsWith(mes))
     const entradas = doMes.filter((t) => t.tipo === 'entrada').reduce((s, t) => s + t.valor, 0)
     const saidas = doMes.filter((t) => t.tipo === 'saida').reduce((s, t) => s + t.valor, 0)
     const categoriaPorId = Object.fromEntries(state.categorias.map((c) => [c.id, c]))
+    const contaPorId = Object.fromEntries(state.contas.map((c) => [c.id, c]))
+    const contasAtivas = state.contas.filter((c) => !c.arquivada)
+    const saldoTotal = contaFiltro === 'todas'
+      ? contasAtivas.reduce((s, c) => s + (state.saldos[c.id] ?? c.saldo_inicial), 0)
+      : (state.saldos[contaFiltro] ?? 0)
 
     const historico = Array.from({ length: MESES_HISTORICO }, (_, i) => {
       const m = deslocarMes(mes, i - (MESES_HISTORICO - 1))
-      const lista = state.transacoes.filter((t) => t.data.startsWith(m))
+      const lista = daConta.filter((t) => t.data.startsWith(m))
       return {
         mes: m,
         entradas: lista.filter((t) => t.tipo === 'entrada').reduce((s, t) => s + t.valor, 0),
@@ -166,19 +272,25 @@ export function FinanceProvider({ children }) {
       transacoesDoMes: doMes,
       resumo: { entradas, saidas, saldo: entradas - saidas, quantidade: doMes.length },
       categoriaPorId,
+      contaPorId,
+      contasAtivas,
+      saldoTotal,
       historico,
     }
-  }, [state.transacoes, state.categorias, mes])
+  }, [state.transacoes, state.categorias, state.contas, state.saldos, contaFiltro, mes])
 
   const value = {
     ...state,
     ...derivados,
     definirMes,
+    definirContaFiltro,
     recarregar: carregar,
     salvarTransacao,
     removerTransacao,
     salvarCategoria,
     removerCategoria,
+    salvarConta,
+    removerConta,
   }
 
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>

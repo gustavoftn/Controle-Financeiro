@@ -6,6 +6,7 @@ import Login from './pages/Login'
 import Painel from './pages/Painel'
 import Lancamentos from './pages/Lancamentos'
 import Categorias from './pages/Categorias'
+import Contas from './pages/Contas'
 
 export default function App() {
   const { user, carregando } = useAuth()
@@ -27,6 +28,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Painel />} />
           <Route path="lancamentos" element={<Lancamentos />} />
+          <Route path="contas" element={<Contas />} />
           <Route path="categorias" element={<Categorias />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

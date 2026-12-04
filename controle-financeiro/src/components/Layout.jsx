@@ -4,11 +4,14 @@ import { useAuth } from '../contexts/AuthContext'
 import { useFinance } from '../contexts/FinanceContext'
 import Icon from './Icon'
 import TransactionForm from './TransactionForm'
+import LancamentoPorVoz from './LancamentoPorVoz'
+import { vozSuportada } from '../lib/reconhecimentoVoz'
 
 export default function Layout() {
   const { user, sair } = useAuth()
   const { erro, recarregar } = useFinance()
   const [novoAberto, setNovoAberto] = useState(false)
+  const [vozAberta, setVozAberta] = useState(false)
   const nome = user.user_metadata?.nome || user.email
 
   return (
@@ -21,6 +24,7 @@ export default function Layout() {
         <nav>
           <NavLink to="/" end><Icon nome="painel" /> Painel</NavLink>
           <NavLink to="/lancamentos"><Icon nome="lista" /> Lançamentos</NavLink>
+          <NavLink to="/contas"><Icon nome="banco" /> Contas</NavLink>
           <NavLink to="/categorias"><Icon nome="tag" /> Categorias</NavLink>
         </nav>
         <div className="usuario">
@@ -39,14 +43,20 @@ export default function Layout() {
             <button className="btn btn-sec" onClick={recarregar}>Tentar novamente</button>
           </div>
         )}
-        <Outlet context={{ abrirNovo: () => setNovoAberto(true) }} />
+        <Outlet context={{ abrirNovo: () => setNovoAberto(true), abrirVoz: () => setVozAberta(true), vozSuportada }} />
       </main>
 
+      {vozSuportada && (
+        <button className="fab fab-voz" onClick={() => setVozAberta(true)} aria-label="Lançar por voz">
+          <Icon nome="microfone" tamanho={22} />
+        </button>
+      )}
       <button className="fab" onClick={() => setNovoAberto(true)} aria-label="Novo lançamento">
         <Icon nome="mais" tamanho={24} />
       </button>
 
       {novoAberto && <TransactionForm onFechar={() => setNovoAberto(false)} />}
+      {vozAberta && <LancamentoPorVoz onFechar={() => setVozAberta(false)} />}
     </div>
   )
 }
