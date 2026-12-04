@@ -4,13 +4,19 @@ import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
 import { AuthProvider } from './contexts/AuthContext.jsx'
+import { supabaseConfigurado } from './lib/supabase.js'
+import ConfiguracaoFaltando from './components/ConfiguracaoFaltando.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </BrowserRouter>
+    {supabaseConfigurado ? (
+      <BrowserRouter>
+        <AuthProvider>
+          <App />
+        </AuthProvider>
+      </BrowserRouter>
+    ) : (
+      <ConfiguracaoFaltando />
+    )}
   </StrictMode>,
 )
